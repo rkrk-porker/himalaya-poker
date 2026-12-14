@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ヒマラヤポーカー 収支管理</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>🏔️ ヒマラヤポーカー</h1>
+    <p class="subtitle">ポーカー収支・精算管理アプリ</p>
+  </header>
+
+  <main>
+    <!-- タブナビゲーション -->
+    <nav class="tabs">
+      <button type="button" class="tab-btn active" data-tab="record" onclick="switchTab('record')">📝 対局入力</button>
+      <button type="button" class="tab-btn" data-tab="monthly" onclick="switchTab('monthly')">📊 月間集計</button>
+      <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">📜 履歴・共有</button>
+      <button type="button" class="tab-btn" data-tab="members" onclick="switchTab('members')">👥 メンバー</button>
+    </nav>
+
+    <!-- 1. 対局入力タブ -->
+    <section id="tab-record" class="tab-content active">
+      <div class="card">
+        <h2>対局設定</h2>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="game-date">対局日</label>
+            <input type="date" id="game-date">
+          </div>
+          <div class="form-group">
+            <label for="initial-chips">初期チップ（1人あたり）</label>
+            <input type="number" id="initial-chips" value="1000" step="100" min="1" oninput="onInitialChipsChange()">
+          </div>
+        </div>
+        <p class="hint">※ 誰か1人の持ちチップが <strong>0</strong> になったら精算タイミングです。</p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>最終持ちチップ入力</h2>
+          <span id="balance-badge" class="badge">誤差: 0</span>
+        </div>
+
+        <!-- ここから直接メンバー追加可能 -->
+        <div class="quick-add-member">
+          <input type="text" id="quick-member-name" placeholder="メンバー名を追加（すぐ下に入力欄が出ます）" onkeydown="if(event.key==='Enter') addMemberFromInput('quick-member-name')">
+          <button type="button" class="btn secondary" onclick="addMemberFromInput('quick-member-name')">＋追加</button>
+        </div>
+
+        <div id="player-inputs" class="player-list"></div>
+        <div id="zero-alert" class="alert hidden">
+          ⚠️ 持ちチップ「0」のプレイヤーがいます！精算確定できます。
+        </div>
+        <button type="button" class="btn primary full-width" onclick="saveCurrentGame()">この内容で精算・保存する</button>
+      </div>
+    </section>
+
+    <!-- 2. 月間集計タブ -->
+    <section id="tab-monthly" class="tab-content">
+      <div class="card">
+        <div class="form-group">
+          <label for="month-selector">表示する月を選択</label>
+          <input type="month" id="month-selector" onchange="renderMonthlySummary()">
+        </div>
+        <div id="monthly-summary" class="summary-table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- 3. 履歴・共有タブ -->
+    <section id="tab-history" class="tab-content">
+      <div class="card">
+        <h2>対局履歴</h2>
+        <p class="hint">「LINE用コピー」を押すと、グループLINEにそのまま貼れるテキストをコピーします。</p>
+        <div id="history-list" class="history-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>データバックアップ・移行</h2>
+        <p class="hint">別端末への引き継ぎや、友達に全データを渡す際に使えます。</p>
+        <div class="btn-group">
+          <button type="button" class="btn secondary" onclick="exportAllData()">全データをテキストコピー</button>
+          <button type="button" class="btn secondary" onclick="importAllData()">データを取り込む</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. メンバー管理タブ -->
+    <section id="tab-members" class="tab-content">
+      <div class="card">
+        <h2>メンバー追加</h2>
+        <div class="add-member-form">
+          <input type="text" id="new-member-name" placeholder="新しいメンバー名" onkeydown="if(event.key==='Enter') addMemberFromInput('new-member-name')">
+          <button type="button" class="btn primary" onclick="addMemberFromInput('new-member-name')">追加</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>登録メンバー一覧</h2>
+        <p class="hint">名前の変更や削除ができます（過去の履歴の名前は保持されます）。</p>
+        <ul id="member-manage-list" class="member-manage-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="script.js"></script>
+</body>
+</html>
