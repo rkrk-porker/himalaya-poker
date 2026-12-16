@@ -9,7 +9,7 @@
 <body>
   <header>
     <h1>🏔️ ヒマラヤポーカー</h1>
-    <p class="subtitle">ポーカー収支・精算管理アプリ</p>
+    <p class="subtitle">全員リアルタイム共有・収支管理 <span id="sync-status" class="sync-badge">接続中...</span></p>
   </header>
 
   <main>
@@ -17,12 +17,17 @@
     <nav class="tabs">
       <button type="button" class="tab-btn active" data-tab="record" onclick="switchTab('record')">📝 対局入力</button>
       <button type="button" class="tab-btn" data-tab="monthly" onclick="switchTab('monthly')">📊 月間集計</button>
-      <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">📜 履歴・共有</button>
+      <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">📜 履歴一覧</button>
       <button type="button" class="tab-btn" data-tab="members" onclick="switchTab('members')">👥 メンバー</button>
     </nav>
 
-    <!-- 1. 対局入力タブ -->
+    <!-- 1. 対局入力・編集タブ -->
     <section id="tab-record" class="tab-content active">
+      <div id="edit-mode-banner" class="edit-banner hidden">
+        <span>✏️ 過去の対局データを編集中です</span>
+        <button type="button" class="btn secondary small" onclick="cancelEditMode()">キャンセル</button>
+      </div>
+
       <div class="card">
         <h2>対局設定</h2>
         <div class="form-row">
@@ -44,7 +49,6 @@
           <span id="balance-badge" class="badge">誤差: 0</span>
         </div>
 
-        <!-- ここから直接メンバー追加可能 -->
         <div class="quick-add-member">
           <input type="text" id="quick-member-name" placeholder="メンバー名を追加（すぐ下に入力欄が出ます）" onkeydown="if(event.key==='Enter') addMemberFromInput('quick-member-name')">
           <button type="button" class="btn secondary" onclick="addMemberFromInput('quick-member-name')">＋追加</button>
@@ -54,7 +58,7 @@
         <div id="zero-alert" class="alert hidden">
           ⚠️ 持ちチップ「0」のプレイヤーがいます！精算確定できます。
         </div>
-        <button type="button" class="btn primary full-width" onclick="saveCurrentGame()">この内容で精算・保存する</button>
+        <button type="button" id="save-game-btn" class="btn primary full-width" onclick="saveCurrentGame()">この内容で精算・全員に共有保存</button>
       </div>
     </section>
 
@@ -69,21 +73,15 @@
       </div>
     </section>
 
-    <!-- 3. 履歴・共有タブ -->
+    <!-- 3. 履歴一覧タブ -->
     <section id="tab-history" class="tab-content">
       <div class="card">
-        <h2>対局履歴</h2>
-        <p class="hint">「LINE用コピー」を押すと、グループLINEにそのまま貼れるテキストをコピーします。</p>
-        <div id="history-list" class="history-list"></div>
-      </div>
-
-      <div class="card">
-        <h2>データバックアップ・移行</h2>
-        <p class="hint">別端末への引き継ぎや、友達に全データを渡す際に使えます。</p>
-        <div class="btn-group">
-          <button type="button" class="btn secondary" onclick="exportAllData()">全データをテキストコピー</button>
-          <button type="button" class="btn secondary" onclick="importAllData()">データを取り込む</button>
+        <div class="card-header">
+          <h2>共有対局履歴</h2>
+          <button type="button" class="btn secondary small" onclick="fetchCloudData(true)">🔄 最新に更新</button>
         </div>
+        <p class="hint">保存・編集・削除した内容はグループ全員の画面に自動反映されます。</p>
+        <div id="history-list" class="history-list"></div>
       </div>
     </section>
 
@@ -99,7 +97,7 @@
 
       <div class="card">
         <h2>登録メンバー一覧</h2>
-        <p class="hint">名前の変更や削除ができます（過去の履歴の名前は保持されます）。</p>
+        <p class="hint">名前の変更や削除をすると全員の画面に反映されます。</p>
         <ul id="member-manage-list" class="member-manage-list"></ul>
       </div>
     </section>

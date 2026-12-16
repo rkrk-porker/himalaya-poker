@@ -1,57 +1,70 @@
-// データ保存用キー
-const STORAGE_KEY = 'himalaya_poker_data_v1';
+// ==========================================
+// Firebase Realtime Database URL（設定済み）
+// ==========================================
+const FIREBASE_DB_URL = "https://himalaya-poker-default-rtdb.firebaseio.com";
 
-// アプリ状態（初期メンバーは空）
+// データベースの保存先エンドポイント
+const DB_ENDPOINT = `${FIREBASE_DB_URL.replace(/\/$/, '')}/himalaya_poker.json`;
+
+// アプリ状態
 let state = {
   members: [],
   games: []
 };
 
-// LocalStorageから読み込み
-function loadState() {
+// 編集中の対局ID（nullなら新規作成）
+let editingGameId = null;
+
+// ステータス表示更新
+function setSyncStatus(text, type) {
+  const el = document.getElementById('sync-status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = `sync-badge ${type || ''}`;
+}
+
+// クラウドから最新データを取得（全メンバー共通データ）
+async function fetchCloudData(manual = false) {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && Array.isArray(parsed.members) && Array.isArray(parsed.games)) {
-        state = parsed;
-      }
+    const res = await fetch(`${DB_ENDPOINT}?t=${Date.now()}`);
+    if (!res.ok) throw new Error('通信エラー');
+    const data = await res.json();
+
+    if (data) {
+      state.members = Array.isArray(data.members) ? data.members : [];
+      state.games = Array.isArray(data.games) ? data.games : [];
+    } else {
+      state.members = [];
+      state.games = [];
     }
+
+    setSyncStatus('全員と同期中', 'online');
+    renderAll();
+    if (manual) showToast('最新データに更新しました');
   } catch (e) {
-    console.error('データ読み込みエラー', e);
+    console.error('クラウド取得エラー:', e);
+    setSyncStatus('接続エラー', 'error');
   }
 }
 
-// LocalStorageへ保存
-function saveState() {
+// クラウドへ保存（全員に即時反映）
+async function saveCloudData() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {
-    console.error('データ保存エラー', e);
-  }
-}
+    setSyncStatus('保存中...', '');
+    const res = await fetch(DB_ENDPOINT, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state)
+    });
+    if (!res.ok) throw new Error('保存エラー');
 
-// URLパラメータ（LINE共有リンク）からのデータ取り込み
-function checkUrlShareData() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const shared = params.get('share');
-    if (!shared) return;
-
-    const decoded = JSON.parse(decodeURIComponent(escape(atob(shared))));
-    if (decoded && decoded.date && Array.isArray(decoded.results)) {
-      const exists = state.games.some(g => g.id === decoded.id);
-      if (!exists) {
-        if (confirm(`${decoded.date} の共有された対局データを履歴に取り込みますか？`)) {
-          state.games.unshift(decoded);
-          saveState();
-          showToast('共有データを取り込みました！');
-        }
-      }
-    }
-    window.history.replaceState({}, document.title, window.location.pathname);
+    setSyncStatus('全員と同期中', 'online');
+    return true;
   } catch (e) {
-    console.error('共有データの解析に失敗しました', e);
+    console.error('クラウド保存エラー:', e);
+    setSyncStatus('保存失敗', 'error');
+    alert('データの保存に失敗しました。通信環境とFirebaseのルール設定を確認してください。');
+    return false;
   }
 }
 
@@ -90,14 +103,13 @@ function renderAll() {
   renderHistory();
 }
 
-// 1. 対局入力リスト描画（既存入力値を保持しつつメンバーを追加・反映）
+// 1. 対局入力リスト描画（入力中の数値は保持）
 function renderPlayerInputs() {
   const container = document.getElementById('player-inputs');
   if (!container) return;
 
   const initialChips = Number(document.getElementById('initial-chips').value) || 0;
 
-  // すでに画面に入力中のチップ数と参加チェック状態を退避
   const currentInputs = {};
   container.querySelectorAll('.player-row').forEach(row => {
     const chk = row.querySelector('.participate-chk');
@@ -181,7 +193,6 @@ function recalculateCurrentGame() {
     diffEl.className = `diff-display ${diff > 0 ? 'plus' : diff < 0 ? 'minus' : 'zero'}`;
   });
 
-  // チップ合計誤差チェック
   const expectedTotal = activeCount * initialChips;
   const gap = totalFinal - expectedTotal;
   const badge = document.getElementById('balance-badge');
@@ -198,7 +209,6 @@ function recalculateCurrentGame() {
     }
   }
 
-  // 0チップ精算アラート
   const zeroAlert = document.getElementById('zero-alert');
   if (zeroAlert) {
     if (hasZero && activeCount > 0) {
@@ -210,7 +220,7 @@ function recalculateCurrentGame() {
 }
 
 // メンバー追加共通処理
-function addMemberFromInput(inputId) {
+async function addMemberFromInput(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
 
@@ -222,26 +232,23 @@ function addMemberFromInput(inputId) {
   }
 
   const newId = 'm_' + Date.now();
-  state.members.push({
-    id: newId,
-    name
-  });
-
+  state.members.push({ id: newId, name });
   input.value = '';
-  saveState();
-  renderAll();
-  showToast(`「${name}」を追加しました`);
 
-  // 追加したメンバーの最終持ちチップ入力欄にフォーカス
-  const addedChipInput = document.querySelector(`.final-chips-input[data-id="${newId}"]`);
-  if (addedChipInput) {
-    addedChipInput.focus();
-    addedChipInput.select();
+  renderAll();
+  const ok = await saveCloudData();
+  if (ok) {
+    showToast(`「${name}」を追加して全員に共有しました`);
+    const addedChipInput = document.querySelector(`.final-chips-input[data-id="${newId}"]`);
+    if (addedChipInput) {
+      addedChipInput.focus();
+      addedChipInput.select();
+    }
   }
 }
 
-// 対局を保存
-function saveCurrentGame() {
+// 対局を新規保存 or 上書き更新
+async function saveCurrentGame() {
   const date = document.getElementById('game-date').value;
   const initialChips = Number(document.getElementById('initial-chips').value) || 0;
 
@@ -273,18 +280,87 @@ function saveCurrentGame() {
     return;
   }
 
-  const gameRecord = {
-    id: 'g_' + Date.now(),
-    date,
-    initialChips,
-    results
-  };
+  if (editingGameId) {
+    const idx = state.games.findIndex(g => g.id === editingGameId);
+    if (idx !== -1) {
+      state.games[idx] = {
+        id: editingGameId,
+        date,
+        initialChips,
+        results
+      };
+    }
+  } else {
+    state.games.unshift({
+      id: 'g_' + Date.now(),
+      date,
+      initialChips,
+      results
+    });
+  }
 
-  state.games.unshift(gameRecord);
-  saveState();
-  showToast('精算結果を保存しました！');
+  state.games.sort((a, b) => b.date.localeCompare(a.date));
 
-  switchTab('history');
+  const ok = await saveCloudData();
+  if (ok) {
+    const msg = editingGameId ? '変更を保存して全員に共有しました！' : '精算結果を保存して全員に共有しました！';
+    cancelEditMode(false);
+    renderAll();
+    showToast(msg);
+    switchTab('history');
+  }
+}
+
+// 過去の対局を編集モードで開く
+function editGame(gameId) {
+  const game = state.games.find(g => g.id === gameId);
+  if (!game) return;
+
+  editingGameId = gameId;
+  document.getElementById('game-date').value = game.date;
+  document.getElementById('initial-chips').value = game.initialChips;
+
+  const container = document.getElementById('player-inputs');
+  container.innerHTML = '';
+
+  state.members.forEach(member => {
+    const record = game.results.find(r => r.memberId === member.id);
+    const isChecked = Boolean(record);
+    const chipValue = record ? record.finalChips : game.initialChips;
+
+    const row = document.createElement('div');
+    row.className = 'player-row';
+    row.innerHTML = `
+      <input type="checkbox" class="participate-chk" data-id="${member.id}" ${isChecked ? 'checked' : ''} onchange="recalculateCurrentGame()">
+      <span class="player-name">${escapeHtml(member.name)}</span>
+      <input type="number" class="final-chips-input" data-id="${member.id}" value="${chipValue}" step="10" min="0" oninput="recalculateCurrentGame()">
+      <span class="diff-display zero" data-id="${member.id}">±0</span>
+    `;
+    container.appendChild(row);
+  });
+
+  recalculateCurrentGame();
+
+  document.getElementById('edit-mode-banner').classList.remove('hidden');
+  document.getElementById('save-game-btn').textContent = 'この内容で上書き保存する';
+  switchTab('record');
+}
+
+// 編集モード解除
+function cancelEditMode(resetInputs = true) {
+  editingGameId = null;
+  document.getElementById('edit-mode-banner').classList.add('hidden');
+  document.getElementById('save-game-btn').textContent = 'この内容で精算・全員に共有保存';
+
+  if (resetInputs) {
+    initDates();
+    const initialChips = Number(document.getElementById('initial-chips').value) || 0;
+    const container = document.getElementById('player-inputs');
+    container.innerHTML = '';
+    renderPlayerInputs();
+    document.querySelectorAll('.final-chips-input').forEach(inp => inp.value = initialChips);
+    recalculateCurrentGame();
+  }
 }
 
 // 2. 月間集計描画
@@ -346,7 +422,7 @@ function renderMonthlySummary() {
   container.innerHTML = html;
 }
 
-// 3. 履歴描画 & LINE共有
+// 3. 履歴描画（編集・LINE送信・削除ボタン付き）
 function renderHistory() {
   const container = document.getElementById('history-list');
   if (!container) return;
@@ -362,8 +438,10 @@ function renderHistory() {
     item.className = 'history-item';
 
     const resultsHtml = game.results.map(r => {
+      const currentMember = state.members.find(m => m.id === r.memberId);
+      const displayName = currentMember ? currentMember.name : r.name;
       const cls = r.diff > 0 ? 'plus' : r.diff < 0 ? 'minus' : 'zero';
-      return `<span class="result-chip">${escapeHtml(r.name)}: <strong class="${cls}">${formatDiff(r.diff)}</strong> (${r.finalChips})</span>`;
+      return `<span class="result-chip">${escapeHtml(displayName)}: <strong class="${cls}">${formatDiff(r.diff)}</strong> (${r.finalChips})</span>`;
     }).join('');
 
     item.innerHTML = `
@@ -373,7 +451,8 @@ function renderHistory() {
       </div>
       <div class="history-results">${resultsHtml}</div>
       <div class="history-actions">
-        <button type="button" class="btn line" onclick="copyForLine('${game.id}')">LINE用コピー</button>
+        <button type="button" class="btn edit" onclick="editGame('${game.id}')">編集</button>
+        <button type="button" class="btn line" onclick="copyForLine('${game.id}')">LINE通知用コピー</button>
         <button type="button" class="btn danger" onclick="deleteGame('${game.id}')">削除</button>
       </div>
     `;
@@ -381,7 +460,7 @@ function renderHistory() {
   });
 }
 
-// LINE共有用テキスト生成＆コピー
+// LINE通知用テキストコピー（グループへの報告用）
 function copyForLine(gameId) {
   const game = state.games.find(g => g.id === gameId);
   if (!game) return;
@@ -395,27 +474,26 @@ function copyForLine(gameId) {
 
   const sorted = [...game.results].sort((a, b) => b.diff - a.diff);
   sorted.forEach(r => {
-    lines.push(`${r.name}：${formatDiff(r.diff)}（最終 ${r.finalChips}）`);
+    const currentMember = state.members.find(m => m.id === r.memberId);
+    const displayName = currentMember ? currentMember.name : r.name;
+    lines.push(`${displayName}：${formatDiff(r.diff)}（最終 ${r.finalChips}）`);
   });
 
   if (window.location.protocol.startsWith('http')) {
-    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(game))));
-    const shareUrl = `${window.location.origin}${window.location.pathname}?share=${encoded}`;
     lines.push(`──────────────`);
-    lines.push(`📲 アプリに取り込む:\n${shareUrl}`);
+    lines.push(`📊 月間集計・履歴はこちら:\n${window.location.origin}${window.location.pathname}`);
   }
 
-  const text = lines.join('\n');
-  copyTextSafely(text, 'LINE用テキストをコピーしました！LINEに貼り付けてください');
+  copyTextSafely(lines.join('\n'), 'LINE報告用テキストをコピーしました！');
 }
 
 // 履歴削除
-function deleteGame(gameId) {
-  if (!confirm('この対局履歴を削除しますか？')) return;
+async function deleteGame(gameId) {
+  if (!confirm('この対局履歴を削除しますか？（全員の画面から消えます）')) return;
   state.games = state.games.filter(g => g.id !== gameId);
-  saveState();
   renderHistory();
-  showToast('履歴を削除しました');
+  const ok = await saveCloudData();
+  if (ok) showToast('履歴を削除しました');
 }
 
 // 4. メンバー管理
@@ -441,58 +519,30 @@ function renderMemberManageList() {
   });
 }
 
-function renameMember(id, newName) {
+async function renameMember(id, newName) {
   const trimmed = newName.trim();
   if (!trimmed) return;
   const member = state.members.find(m => m.id === id);
   if (member) {
     member.name = trimmed;
-    saveState();
-    renderPlayerInputs();
-    showToast('名前を変更しました');
+    renderAll();
+    const ok = await saveCloudData();
+    if (ok) showToast('名前を変更して全員に共有しました');
   }
 }
 
-function removeMember(id) {
-  if (!confirm('このメンバーを削除しますか？')) return;
+async function removeMember(id) {
+  if (!confirm('このメンバーを削除しますか？（全員のリストから消えます）')) return;
   state.members = state.members.filter(m => m.id !== id);
-  saveState();
   renderAll();
-  showToast('メンバーを削除しました');
+  const ok = await saveCloudData();
+  if (ok) showToast('メンバーを削除しました');
 }
 
-// データバックアップ（共有・引き継ぎ用）
-function exportAllData() {
-  const json = JSON.stringify(state);
-  copyTextSafely(json, '全データをコピーしました！友達に送れます');
-}
-
-function importAllData() {
-  const raw = prompt('コピーしたバックアップデータを貼り付けてください（現在のデータは上書きされます）:');
-  if (!raw) return;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.members) && Array.isArray(parsed.games)) {
-      state = parsed;
-      saveState();
-      renderAll();
-      showToast('データを復元しました！');
-    } else {
-      alert('データ形式が正しくありません。');
-    }
-  } catch (e) {
-    alert('データの読み込みに失敗しました。');
-  }
-}
-
-// ローカルファイル(file://)でも確実に動くクリップボードコピー関数
+// クリップボードコピー
 function copyTextSafely(text, successMsg) {
   if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(() => {
-      showToast(successMsg);
-    }).catch(() => {
-      fallbackCopy(text, successMsg);
-    });
+    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
   } else {
     fallbackCopy(text, successMsg);
   }
@@ -538,8 +588,12 @@ function showToast(msg) {
   setTimeout(() => toast.classList.remove('show'), 2800);
 }
 
-// 即時初期化実行
-loadState();
-checkUrlShareData();
+// 初期起動＆10秒ごとの自動同期
 initDates();
-renderAll();
+fetchCloudData();
+setInterval(() => {
+  const recordTabActive = document.getElementById('tab-record').classList.contains('active');
+  if (!recordTabActive && !editingGameId) {
+    fetchCloudData(false);
+  }
+}, 10000);

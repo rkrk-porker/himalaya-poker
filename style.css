@@ -7,6 +7,7 @@
   --accent-hover: #059669;
   --danger: #ef4444;
   --warning: #f59e0b;
+  --info: #3b82f6;
   --border: #334155;
   --line-green: #06c755;
 }
@@ -41,6 +42,28 @@ header h1 {
   font-size: 0.85rem;
   color: var(--text-muted);
   margin-top: 4px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.sync-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #334155;
+  color: #cbd5e1;
+}
+
+.sync-badge.online {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.sync-badge.error {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
 }
 
 main {
@@ -81,6 +104,21 @@ main {
 
 .tab-content.active {
   display: block;
+}
+
+/* 編集モードバナー */
+.edit-banner {
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid var(--info);
+  color: #93c5fd;
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  font-weight: bold;
 }
 
 /* カード */
@@ -248,7 +286,7 @@ input:focus {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 /* ボタン */
@@ -266,6 +304,11 @@ input:focus {
   opacity: 0.8;
 }
 
+.btn.small {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
 .btn.primary {
   background: var(--accent);
   color: #fff;
@@ -276,11 +319,18 @@ input:focus {
   color: var(--text);
 }
 
+.btn.edit {
+  background: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
 .btn.line {
   background: var(--line-green);
   color: #fff;
-  padding: 8px 12px;
-  font-size: 0.85rem;
+  padding: 6px 10px;
+  font-size: 0.8rem;
 }
 
 .btn.danger {
@@ -292,13 +342,6 @@ input:focus {
 
 .full-width {
   width: 100%;
-}
-
-.btn-group {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 12px;
 }
 
 /* 月間テーブル */
@@ -402,6 +445,7 @@ td.num, th.num {
   pointer-events: none;
   transition: opacity 0.3s;
   z-index: 100;
+  white-space: nowrap;
 }
 
 .toast.show {
