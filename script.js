@@ -15,6 +15,9 @@ let state = {
 // 編集中の対局ID（nullなら新規作成）
 let editingGameId = null;
 
+// 集計表示モード（'monthly' = 月間, 'all' = 通算）
+let summaryMode = 'monthly';
+
 // ステータス表示更新
 function setSyncStatus(text, type) {
   const el = document.getElementById('sync-status');
@@ -63,7 +66,7 @@ async function saveCloudData() {
   } catch (e) {
     console.error('クラウド保存エラー:', e);
     setSyncStatus('保存失敗', 'error');
-    alert('データの保存に失敗しました。通信環境とFirebaseのルール設定を確認してください。');
+    alert('データの保存に失敗しました。通信環境を確認してください。');
     return false;
   }
 }
@@ -93,6 +96,20 @@ function switchTab(tabName) {
   if (tabName === 'monthly') renderMonthlySummary();
   if (tabName === 'history') renderHistory();
   if (tabName === 'members') renderMemberManageList();
+}
+
+// 集計モード切り替え（月間 / 通算）
+function setSummaryMode(mode) {
+  summaryMode = mode;
+  document.getElementById('btn-mode-monthly').classList.toggle('active', mode === 'monthly');
+  document.getElementById('btn-mode-all').classList.toggle('active', mode === 'all');
+
+  const monthWrap = document.getElementById('month-selector-wrap');
+  if (monthWrap) {
+    monthWrap.classList.toggle('hidden', mode === 'all');
+  }
+
+  renderMonthlySummary();
 }
 
 // 全体再描画
@@ -363,21 +380,29 @@ function cancelEditMode(resetInputs = true) {
   }
 }
 
-// 2. 月間集計描画
+// 2. 集計描画（月間 or 通算）
 function renderMonthlySummary() {
-  const selectedMonth = document.getElementById('month-selector').value;
   const container = document.getElementById('monthly-summary');
   if (!container) return;
 
-  const filteredGames = state.games.filter(g => g.date.startsWith(selectedMonth));
+  let targetGames = [];
+  if (summaryMode === 'all') {
+    targetGames = state.games;
+  } else {
+    const selectedMonth = document.getElementById('month-selector').value;
+    targetGames = state.games.filter(g => g.date.startsWith(selectedMonth));
+  }
 
-  if (filteredGames.length === 0) {
-    container.innerHTML = `<p class="hint">この月の対局記録はまだありません。</p>`;
+  if (targetGames.length === 0) {
+    const emptyMsg = summaryMode === 'all'
+      ? '対局記録はまだありません。'
+      : 'この月の対局記録はまだありません。';
+    container.innerHTML = `<p class="hint" style="margin-top: 12px;">${emptyMsg}</p>`;
     return;
   }
 
   const totals = {};
-  filteredGames.forEach(game => {
+  targetGames.forEach(game => {
     game.results.forEach(r => {
       const currentMember = state.members.find(m => m.id === r.memberId);
       const displayName = currentMember ? currentMember.name : r.name;
@@ -392,15 +417,18 @@ function renderMonthlySummary() {
 
   const sorted = Object.values(totals).sort((a, b) => b.diff - a.diff);
 
+  const labelText = summaryMode === 'all' ? '通算対局数' : '月間対局数';
+  const colTitle = summaryMode === 'all' ? '通算収支' : '月間収支';
+
   let html = `
-    <p class="hint">対局数: ${filteredGames.length}回</p>
+    <p class="hint" style="margin-top: 12px;">${labelText}: ${targetGames.length}回</p>
     <table>
       <thead>
         <tr>
           <th>順位</th>
           <th>名前</th>
           <th class="num">参加</th>
-          <th class="num">月間収支</th>
+          <th class="num">${colTitle}</th>
         </tr>
       </thead>
       <tbody>
@@ -408,9 +436,10 @@ function renderMonthlySummary() {
 
   sorted.forEach((item, idx) => {
     const cls = item.diff > 0 ? 'plus' : item.diff < 0 ? 'minus' : 'zero';
+    const rankLabel = idx === 0 ? '👑 1位' : `${idx + 1}位`;
     html += `
       <tr>
-        <td>${idx + 1}位</td>
+        <td>${rankLabel}</td>
         <td><strong>${escapeHtml(item.name)}</strong></td>
         <td class="num">${item.count}回</td>
         <td class="num ${cls}"><strong>${formatDiff(item.diff)}</strong></td>
@@ -481,7 +510,7 @@ function copyForLine(gameId) {
 
   if (window.location.protocol.startsWith('http')) {
     lines.push(`──────────────`);
-    lines.push(`📊 月間集計・履歴はこちら:\n${window.location.origin}${window.location.pathname}`);
+    lines.push(`📊 集計・履歴はこちら:\n${window.location.origin}${window.location.pathname}`);
   }
 
   copyTextSafely(lines.join('\n'), 'LINE報告用テキストをコピーしました！');

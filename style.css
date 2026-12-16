@@ -98,6 +98,34 @@ main {
   border-color: var(--accent);
 }
 
+/* 集計モード切替サブタブ */
+.sub-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: #0f172a;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+.sub-tab-btn {
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  padding: 8px;
+  border-radius: 7px;
+  font-size: 0.9rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.sub-tab-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
 .tab-content {
   display: none;
 }
@@ -344,7 +372,7 @@ input:focus {
   width: 100%;
 }
 
-/* 月間テーブル */
+/* 集計テーブル */
 table {
   width: 100%;
   border-collapse: collapse;

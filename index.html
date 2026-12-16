@@ -16,7 +16,7 @@
     <!-- タブナビゲーション -->
     <nav class="tabs">
       <button type="button" class="tab-btn active" data-tab="record" onclick="switchTab('record')">📝 対局入力</button>
-      <button type="button" class="tab-btn" data-tab="monthly" onclick="switchTab('monthly')">📊 月間集計</button>
+      <button type="button" class="tab-btn" data-tab="monthly" onclick="switchTab('monthly')">📊 集計</button>
       <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">📜 履歴一覧</button>
       <button type="button" class="tab-btn" data-tab="members" onclick="switchTab('members')">👥 メンバー</button>
     </nav>
@@ -62,13 +62,19 @@
       </div>
     </section>
 
-    <!-- 2. 月間集計タブ -->
+    <!-- 2. 集計タブ（月間・通算切り替え） -->
     <section id="tab-monthly" class="tab-content">
       <div class="card">
-        <div class="form-group">
+        <div class="sub-tabs">
+          <button type="button" id="btn-mode-monthly" class="sub-tab-btn active" onclick="setSummaryMode('monthly')">📅 月間</button>
+          <button type="button" id="btn-mode-all" class="sub-tab-btn" onclick="setSummaryMode('all')">🏆 通算（全期間）</button>
+        </div>
+
+        <div id="month-selector-wrap" class="form-group" style="margin-top: 12px;">
           <label for="month-selector">表示する月を選択</label>
           <input type="month" id="month-selector" onchange="renderMonthlySummary()">
         </div>
+
         <div id="monthly-summary" class="summary-table-wrap"></div>
       </div>
     </section>
